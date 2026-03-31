@@ -1,0 +1,353 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  ACCOUNTANT
+  VIEWER
+}
+
+enum PaymentMethod {
+  bank_transfer
+  card
+  cheque
+  other
+}
+
+enum InvoiceStatus {
+  draft
+  sent
+  partially_paid
+  paid
+  overdue
+}
+
+enum VendorBillStatus {
+  unpaid
+  partially_paid
+  paid
+  overdue
+}
+
+enum PaymentSourceType {
+  CASH
+  OFFICIAL
+}
+
+enum SalaryAdvanceStatus {
+  open
+  applied
+}
+
+model User {
+  id                      String            @id @default(uuid())
+  email                   String            @unique
+  name                    String?
+  passwordHash            String
+  role                    Role              @default(ACCOUNTANT)
+  createdAt               DateTime          @default(now())
+  updatedAt               DateTime          @updatedAt
+  auditLogs               AuditLog[]
+  createdCashPayments     CashPayment[]     @relation("CashCreatedBy")
+  createdOfficialPayments OfficialPayment[] @relation("OfficialCreatedBy")
+  RefreshToken            RefreshToken[]
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  user      User     @relation(fields: [userId], references: [id])
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model Client {
+  id               String            @id @default(uuid())
+  name             String
+  email            String?
+  phone            String?
+  openingBalance   Decimal           @default(0)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  deletedAt        DateTime?
+  cashPayments     CashPayment[]
+  officialPayments OfficialPayment[]
+  invoices         Invoice[]
+}
+
+model Vendor {
+  id             String          @id @default(uuid())
+  name           String
+  email          String?
+  phone          String?
+  openingBalance Decimal         @default(0)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  deletedAt      DateTime?
+  bills          VendorBill[]
+  payments       VendorPayment[]
+}
+
+model Employee {
+  id             String          @id @default(uuid())
+  name           String
+  email          String?
+  position       String?
+  startDate      DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  deletedAt      DateTime?
+  salaryPolicies SalaryPolicy[]
+  salaryDues     SalaryDue[]
+  salaryPayments SalaryPayment[]
+  salaryAdvances SalaryAdvance[]
+}
+
+model Category {
+  id               String            @id @default(uuid())
+  name             String            @unique
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  cashPayments     CashPayment[]
+  officialPayments OfficialPayment[]
+}
+
+model Project {
+  id               String            @id @default(uuid())
+  name             String            @unique
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  cashPayments     CashPayment[]
+  officialPayments OfficialPayment[]
+}
+
+model Tag {
+  id               String            @id @default(uuid())
+  name             String            @unique
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  cashPayments     CashPayment[]
+  officialPayments OfficialPayment[]
+}
+
+model CashPayment {
+  id              String                     @id @default(uuid())
+  date            DateTime
+  client          Client                     @relation(fields: [clientId], references: [id])
+  clientId        String
+  invoiceId       String?
+  amount          Decimal                    @db.Decimal(14, 2)
+  currency        String                     @default("AED")
+  notes           String?
+  category        Category?                  @relation(fields: [categoryId], references: [id])
+  categoryId      String?
+  project         Project?                   @relation(fields: [projectId], references: [id])
+  projectId       String?
+  tag             Tag?                       @relation(fields: [tagId], references: [id])
+  tagId           String?
+  attachmentUrl   String?
+  createdAt       DateTime                   @default(now())
+  updatedAt       DateTime                   @updatedAt
+  deletedAt       DateTime?
+  createdBy       User                       @relation("CashCreatedBy", fields: [createdByUserId], references: [id])
+  createdByUserId String
+  allocations     InvoicePaymentAllocation[]
+}
+
+model OfficialPayment {
+  id              String                     @id @default(uuid())
+  date            DateTime
+  client          Client                     @relation(fields: [clientId], references: [id])
+  clientId        String
+  invoiceId       String?
+  invoiceNumber   String
+  amountBeforeTax Decimal                    @db.Decimal(14, 2)
+  taxPercent      Decimal                    @db.Decimal(5, 2)
+  taxAmount       Decimal                    @db.Decimal(14, 2)
+  totalAmount     Decimal                    @db.Decimal(14, 2)
+  paymentMethod   PaymentMethod
+  referenceNumber String?
+  notes           String?
+  attachmentUrl   String?
+  category        Category?                  @relation(fields: [categoryId], references: [id])
+  categoryId      String?
+  project         Project?                   @relation(fields: [projectId], references: [id])
+  projectId       String?
+  tag             Tag?                       @relation(fields: [tagId], references: [id])
+  tagId           String?
+  createdAt       DateTime                   @default(now())
+  updatedAt       DateTime                   @updatedAt
+  deletedAt       DateTime?
+  createdBy       User                       @relation("OfficialCreatedBy", fields: [createdByUserId], references: [id])
+  createdByUserId String
+  allocations     InvoicePaymentAllocation[]
+}
+
+model Invoice {
+  id            String                     @id @default(uuid())
+  client        Client                     @relation(fields: [clientId], references: [id])
+  clientId      String
+  invoiceNumber String
+  invoiceDate   DateTime
+  dueDate       DateTime
+  status        InvoiceStatus              @default(draft)
+  subtotal      Decimal                    @db.Decimal(14, 2)
+  taxPercent    Decimal?                   @db.Decimal(5, 2)
+  taxAmount     Decimal                    @default(0) @db.Decimal(14, 2)
+  totalAmount   Decimal                    @db.Decimal(14, 2)
+  notes         String?
+  attachments   String[]                   @default([])
+  createdAt     DateTime                   @default(now())
+  updatedAt     DateTime                   @updatedAt
+  deletedAt     DateTime?
+  lineItems     InvoiceLineItem[]
+  allocations   InvoicePaymentAllocation[]
+
+  @@unique([clientId, invoiceNumber])
+}
+
+model InvoiceLineItem {
+  id          String  @id @default(uuid())
+  invoice     Invoice @relation(fields: [invoiceId], references: [id])
+  invoiceId   String
+  description String
+  qty         Decimal @db.Decimal(10, 2)
+  rate        Decimal @db.Decimal(14, 2)
+  lineTotal   Decimal @db.Decimal(14, 2)
+}
+
+model InvoicePaymentAllocation {
+  id                String            @id @default(uuid())
+  invoice           Invoice           @relation(fields: [invoiceId], references: [id])
+  invoiceId         String
+  paymentSourceType PaymentSourceType
+  paymentSourceId   String
+  allocatedAmount   Decimal           @db.Decimal(14, 2)
+  createdAt         DateTime          @default(now())
+  CashPayment       CashPayment?      @relation(fields: [cashPaymentId], references: [id])
+  cashPaymentId     String?
+  OfficialPayment   OfficialPayment?  @relation(fields: [officialPaymentId], references: [id])
+  officialPaymentId String?
+}
+
+model VendorBill {
+  id          String                    @id @default(uuid())
+  vendor      Vendor                    @relation(fields: [vendorId], references: [id])
+  vendorId    String
+  billNumber  String
+  billDate    DateTime
+  dueDate     DateTime
+  amount      Decimal                   @db.Decimal(14, 2)
+  paymentType String?                   @default("official")
+  taxAmount   Decimal?                  @db.Decimal(14, 2)
+  totalAmount Decimal?                  @db.Decimal(14, 2)
+  status      VendorBillStatus          @default(unpaid)
+  notes       String?
+  createdAt   DateTime                  @default(now())
+  updatedAt   DateTime                  @updatedAt
+  deletedAt   DateTime?
+  allocations VendorPaymentAllocation[]
+
+  @@unique([vendorId, billNumber])
+}
+
+model VendorPayment {
+  id              String                    @id @default(uuid())
+  vendor          Vendor                    @relation(fields: [vendorId], references: [id])
+  vendorId        String
+  date            DateTime
+  amount          Decimal                   @db.Decimal(14, 2)
+  method          PaymentMethod
+  referenceNumber String?
+  notes           String?
+  createdAt       DateTime                  @default(now())
+  allocations     VendorPaymentAllocation[]
+}
+
+model VendorPaymentAllocation {
+  id              String        @id @default(uuid())
+  vendorBill      VendorBill    @relation(fields: [vendorBillId], references: [id])
+  vendorBillId    String
+  vendorPayment   VendorPayment @relation(fields: [vendorPaymentId], references: [id])
+  vendorPaymentId String
+  allocatedAmount Decimal       @db.Decimal(14, 2)
+  createdAt       DateTime      @default(now())
+}
+
+model SalaryPolicy {
+  id             String   @id @default(uuid())
+  employee       Employee @relation(fields: [employeeId], references: [id])
+  employeeId     String   @unique
+  baseSalary     Decimal  @db.Decimal(14, 2)
+  officialSalary Decimal  @default(0) @db.Decimal(14, 2)
+  cashSalary     Decimal  @default(0) @db.Decimal(14, 2)
+  allowances     Decimal  @default(0) @db.Decimal(14, 2)
+  cashIncentives Decimal  @default(0) @db.Decimal(14, 2)
+  startDate      DateTime
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  deletedAt      DateTime?
+}
+
+model SalaryDue {
+  id              String   @id @default(uuid())
+  employee        Employee @relation(fields: [employeeId], references: [id])
+  employeeId      String
+  yearMonth       String
+  baseSalary      Decimal  @db.Decimal(14, 2)
+  officialAmount  Decimal  @default(0) @db.Decimal(14, 2)
+  cashAmount      Decimal  @default(0) @db.Decimal(14, 2)
+  advancesApplied Decimal  @default(0) @db.Decimal(14, 2)
+  amountPaid      Decimal  @default(0) @db.Decimal(14, 2)
+  remainingDue    Decimal  @db.Decimal(14, 2)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([employeeId, yearMonth])
+}
+
+model SalaryPayment {
+  id               String   @id @default(uuid())
+  employee         Employee @relation(fields: [employeeId], references: [id])
+  employeeId       String
+  date             DateTime
+  yearMonthApplied String
+  amount           Decimal  @db.Decimal(14, 2)
+  officialAmount   Decimal? @db.Decimal(14, 2)
+  cashAmount       Decimal? @db.Decimal(14, 2)
+  notes            String?
+  createdAt        DateTime @default(now())
+}
+
+model SalaryAdvance {
+  id               String              @id @default(uuid())
+  employee         Employee            @relation(fields: [employeeId], references: [id])
+  employeeId       String
+  date             DateTime
+  amount           Decimal             @db.Decimal(14, 2)
+  forMonth         String?             // YYYY-MM format - month when advance should start being applied
+  notes            String?
+  remainingAdvance Decimal             @db.Decimal(14, 2)
+  status           SalaryAdvanceStatus @default(open)
+  createdAt        DateTime            @default(now())
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  entityType String
+  entityId   String
+  action     String
+  oldValue   Json?
+  newValue   Json?
+  user       User?    @relation(fields: [userId], references: [id])
+  userId     String?
+  createdAt  DateTime @default(now())
+}
